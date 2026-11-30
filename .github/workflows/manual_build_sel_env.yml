@@ -122,14 +122,9 @@ jobs:
         id: prepare_version
         run: |
           echo "Preparing PlatformIO configuration..."
-
-          # Manual builds always use commit SHA (simple and logical)
           version="${GITHUB_SHA::7}"
           echo "Using commit SHA: $version"
-
           echo "VERSION=$version" >> $GITHUB_OUTPUT
-
-          # Apply version to platformio.ini (upstream method)
           sed -i "s/-DBRUCE_VERSION=/-DBRUCE_VERSION='\"$version\"' ; /g" ./platformio.ini
           sed -i "s/-DGIT_COMMIT_HASH='\"Homebrew\"'/!echo '-DGIT_COMMIT_HASH=\\\\\"'\$(git describe --always --dirty)'\\\\\"'/g" ./platformio.ini
 
@@ -152,7 +147,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Bruce-${{ env.SELECTED_ENV }}
-          path: Bruce-*.*
+          path: |
+            BRUCE*.*
+            Bruce-*.*
+            .pio/build/${{ env.SELECTED_ENV }}/*.bin
           retention-days: 1
           if-no-files-found: error
 
@@ -163,4 +161,4 @@ jobs:
           echo "Version: ${{ steps.prepare_version.outputs.VERSION }}"
           echo "Git Hash: $(git describe --always --dirty)"
           echo "Built files:"
-          ls -la Bruce-*.* 2>/dev/null || echo "No Bruce files found"
+          ls -la BRUCE*.* Bruce-*.* .pio/build/${{ env.SELECTED_ENV }}/*.bin 2>/dev/null || echo "No Bruce files found"

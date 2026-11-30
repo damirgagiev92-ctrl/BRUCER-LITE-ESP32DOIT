@@ -11,9 +11,10 @@ on:
       environment:
         description: 'Select environment to build'
         required: true
-        default: 'lilygo-t-embed-cc1101'
+        default: 'esp32doit-devkit-v1-headless'
         type: choice
         options:
+          - "esp32doit-devkit-v1-headless"
           - "m5stack-cardputer"
           - "m5stack-cplus2"
           - "m5stack-cplus1_1"

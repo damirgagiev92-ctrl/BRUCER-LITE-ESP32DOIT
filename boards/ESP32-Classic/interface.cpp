@@ -200,4 +200,4 @@ void InputHandler(void) {
 
 void powerOff() {}
 
-void checkReboot() {}х
+void checkReboot() {}

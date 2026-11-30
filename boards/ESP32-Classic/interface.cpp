@@ -2,9 +2,11 @@
 #include <interface.h>
 
 namespace {
-constexpr int kDownButton = DW_BTN;     // D32: down / next option
-constexpr int kRightButton = RIGHT_BTN; // D33: up in lists / right when contextual
-constexpr int kSelectButton = SEL_BTN;  // D25: confirm; hold to go back
+constexpr int kDownButton = DW_BTN;     // D33: down / next option
+constexpr int kRightButton = RIGHT_BTN; // D32: up in lists / right when contextual
+constexpr int kSelectButton = SEL_BTN;  // D27: confirm; hold to go back
+constexpr int kVirtualGnd1 = 25;
+constexpr int kVirtualGnd2 = 26;
 constexpr unsigned long kSelectLongPressMs = 700;
 constexpr unsigned long kEmergencyRestartMs = 2000;
 constexpr int kIrTxPin = 2;
@@ -21,9 +23,6 @@ public:
     explicit StarterPackButton(int pin) : pin_(pin) {}
 
     void begin() {
-        // The StarterPack buttons close the GPIO to GND.  Keep one stable
-        // pull-up configuration: changing the pull direction while sampling
-        // made some button modules look permanently open.
         pinMode(pin_, INPUT_PULLUP);
         rawPressed_ = digitalRead(pin_) == LOW;
         stablePressed_ = rawPressed_;
@@ -66,13 +65,15 @@ StarterPackButton selectButton(kSelectButton);
 }
 
 void _setup_gpio() {
+    pinMode(kVirtualGnd1, OUTPUT);
+    digitalWrite(kVirtualGnd1, LOW);
+    pinMode(kVirtualGnd2, OUTPUT);
+    digitalWrite(kVirtualGnd2, LOW);
+
     downButton.begin();
     rightButton.begin();
     selectButton.begin();
 
-    // GPIO 21/22 are dedicated to the OLED I2C bus. Keep the generic
-    // IR, RF, UART and GPS defaults away from the display bus so opening
-    // one of those tools cannot reconfigure the OLED pins.
     bruceConfigPins.irTx = kIrTxPin;
     bruceConfigPins.irRx = kIrRxPin;
     bruceConfigPins.rfTx = kRfTxPin;
@@ -81,7 +82,7 @@ void _setup_gpio() {
     bruceConfigPins.gps_bus = BruceConfigPins::UARTPins(kUartRxPin, kUartTxPin);
 
     Serial.printf(
-        "StarterPack buttons: D32=%d D33=%d D25=%d (pressed=LOW)\n",
+        "StarterPack buttons: D33=%d D32=%d D27=%d (pressed=LOW)\n",
         digitalRead(kDownButton),
         digitalRead(kRightButton),
         digitalRead(kSelectButton)
@@ -89,8 +90,6 @@ void _setup_gpio() {
 }
 
 void _post_setup_gpio() {
-    // Always enter the local menu.  WebUI remains available from the Files
-    // menu, but must not draw its large TFT-oriented status screen at boot.
     bruceConfig.startupApp = "";
 }
 
@@ -115,13 +114,11 @@ void InputHandler(void) {
         inputTaskAnnounced = true;
     }
 
-    // Log raw electrical transitions before debounce.  These messages make
-    // a wiring/pin issue distinguishable from a menu event issue.
     const int rawDown = digitalRead(kDownButton);
     const int rawRight = digitalRead(kRightButton);
     const int rawSelect = digitalRead(kSelectButton);
     if (rawDown != lastRawDown || rawRight != lastRawRight || rawSelect != lastRawSelect) {
-        Serial.printf("BTN RAW D32=%d D33=%d D25=%d\n", rawDown, rawRight, rawSelect);
+        Serial.printf("BTN RAW D33=%d D32=%d D27=%d\n", rawDown, rawRight, rawSelect);
         lastRawDown = rawDown;
         lastRawRight = rawRight;
         lastRawSelect = rawSelect;
@@ -137,9 +134,6 @@ void InputHandler(void) {
     const bool selectPressed = selectButton.pressed();
     const bool allPressed = downPressed && rightPressed && selectPressed;
 
-    // Emergency recovery that works without a computer: hold all three
-    // physical buttons for two seconds. Suppress their individual actions
-    // while the combination is active so it cannot alter the current screen.
     if (allPressed) {
         if (!emergencyRestartActive) {
             emergencyRestartActive = true;
@@ -168,8 +162,6 @@ void InputHandler(void) {
     const bool selectDownEvent = selectButton.pressedEdge();
     const bool selectUpEvent = selectButton.releasedEdge();
 
-    // The first press only wakes a sleeping display; it must not also move
-    // or activate an item.
     if ((downEvent || rightEvent || selectDownEvent) && wakeUpScreen()) {
         if (selectDownEvent) suppressSelectRelease = true;
         AnyKeyPress = false;
@@ -185,32 +177,27 @@ void InputHandler(void) {
         selectPressed && !suppressSelectRelease && now - selectPressedAt >= kSelectLongPressMs;
     if (selectLongEvent) suppressSelectRelease = true;
 
-    // Select fires only after a debounced release. A long press permanently
-    // suppresses that release, including any mechanical bounce that follows.
     const bool selectEvent = selectUpEvent && !suppressSelectRelease;
 
-    // Latch every edge until the UI consumes it through check().  Do not
-    // overwrite an unconsumed event on the following 10 ms polling cycle.
-    // The edge detectors still guarantee one action per physical press.
     if (downEvent) {
         DownPress = true;
-        Serial.println("BTN D32: DOWN");
+        Serial.println("BTN D33: DOWN");
     }
     if (rightEvent) {
         NextPress = true;
-        Serial.println("BTN D33: RIGHT");
+        Serial.println("BTN D32: RIGHT");
     }
     if (selectEvent) {
         SelPress = true;
-        Serial.println("BTN D25: SELECT");
+        Serial.println("BTN D27: SELECT");
     }
     if (selectLongEvent) {
         EscPress = true;
-        Serial.println("BTN D25: BACK");
+        Serial.println("BTN D27: BACK");
     }
     if (downEvent || rightEvent || selectEvent || selectLongEvent) AnyKeyPress = true;
 }
 
 void powerOff() {}
 
-void checkReboot() {}
+void checkReboot() {}х
